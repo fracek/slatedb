@@ -269,7 +269,9 @@ pub struct FenceableTransactionalObject<T: Clone, Id = MonotonicId> {
     get_epoch: fn(&T) -> u64,
 }
 
-impl<T: Clone + Send + Sync> FenceableTransactionalObject<T, MonotonicId> {
+impl<T: Clone + Send + Sync, Id: Clone + PartialEq + Send + Sync>
+    FenceableTransactionalObject<T, Id>
+{
     /// Initializes a fenceable object by claiming the next available epoch.
     ///
     /// This keeps retrying until it successfully claims an epoch. If another
@@ -292,7 +294,7 @@ impl<T: Clone + Send + Sync> FenceableTransactionalObject<T, MonotonicId> {
     /// - Propagates any other [`TransactionalObjectError`] from refresh/update
     ///   operations.
     pub async fn init(
-        mut delegate: SimpleTransactionalObject<T, MonotonicId>,
+        mut delegate: SimpleTransactionalObject<T, Id>,
         object_update_timeout: Duration,
         system_clock: Arc<dyn SystemClock>,
         get_epoch: fn(&T) -> u64,
@@ -357,7 +359,7 @@ impl<T: Clone + Send + Sync> FenceableTransactionalObject<T, MonotonicId> {
     /// - Propagates any other [`TransactionalObjectError`] from refresh/update
     ///   operations.
     pub async fn init_with_epoch(
-        mut delegate: SimpleTransactionalObject<T, MonotonicId>,
+        mut delegate: SimpleTransactionalObject<T, Id>,
         object_update_timeout: Duration,
         system_clock: Arc<dyn SystemClock>,
         epoch: u64,
@@ -417,10 +419,10 @@ impl<T: Clone + Send + Sync> FenceableTransactionalObject<T, MonotonicId> {
 }
 
 #[async_trait::async_trait]
-impl<T: Clone + Send + Sync> TransactionalObject<T>
-    for FenceableTransactionalObject<T, MonotonicId>
+impl<T: Clone + Send + Sync, Id: Clone + PartialEq + Send + Sync> TransactionalObject<T, Id>
+    for FenceableTransactionalObject<T, Id>
 {
-    fn id(&self) -> MonotonicId {
+    fn id(&self) -> Id {
         self.delegate.id()
     }
 
@@ -428,7 +430,7 @@ impl<T: Clone + Send + Sync> TransactionalObject<T>
         self.delegate.object()
     }
 
-    fn prepare_dirty(&self) -> Result<DirtyObject<T, MonotonicId>, TransactionalObjectError> {
+    fn prepare_dirty(&self) -> Result<DirtyObject<T, Id>, TransactionalObjectError> {
         self.check_epoch()?;
         self.delegate.prepare_dirty()
     }
@@ -439,10 +441,7 @@ impl<T: Clone + Send + Sync> TransactionalObject<T>
         Ok(self.object())
     }
 
-    async fn update(
-        &mut self,
-        dirty: DirtyObject<T, MonotonicId>,
-    ) -> Result<(), TransactionalObjectError> {
+    async fn update(&mut self, dirty: DirtyObject<T, Id>) -> Result<(), TransactionalObjectError> {
         self.check_epoch()?;
         self.delegate.update(dirty).await
     }
